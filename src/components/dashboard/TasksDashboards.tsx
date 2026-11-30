@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { dashboardRefresh } from "@/lib/dashboardRefresh";
+import { dashboardRead, readCopy } from "@/lib/dashboardRead";
 
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -42,27 +43,28 @@ export default function TasksDashboards() {
   const { user } = useAuth();
   const { tasks: recurringTasks, loading: recurringLoading, isTaskDueToday, isTaskCompletedToday } = useRecurringTasks();
 
-  const { data, isLoading: loading, isError } = useQuery({
+  const { data, isLoading: loading, isError, isPaused, isFetching, refetch } = useQuery({
     ...dashboardRefresh, queryKey: ['task-summary', user?.id], enabled: Boolean(user),
-    queryFn: async () => {
+    retry: false,
+    queryFn: ({signal}) => dashboardRead(signal, async readSignal => {
         if (!user) throw new Error('Sign in required');
         const [personalRes, workRes] = await Promise.all([
           supabase
                 .from("tasks")
                 .select("status, overdue, urgent, archived")
                 .eq("task_type", "personal")
-                .eq("user_id", user.id),
+                .eq("user_id", user.id).abortSignal(readSignal),
           supabase
             .from("tasks")
             .select("status, overdue, urgent, archived")
-            .eq("task_type", "work"),
+            .eq("task_type", "work").abortSignal(readSignal),
         ]);
 
         if (personalRes.error) throw personalRes.error;
         if (workRes.error) throw workRes.error;
 
         return { personal: computeTaskStats(personalRes.data ?? []), work: computeTaskStats(workRes.data ?? []) };
-    },
+    }),
   });
   const personalStats = data?.personal, workStats = data?.work;
 
@@ -109,6 +111,10 @@ export default function TasksDashboards() {
 
   return (
     <div className="space-y-4" dir={dir}>
+      {(isError || isPaused) && <div role="status" className="flex items-center gap-3 text-sm text-muted-foreground">
+        {data ? readCopy[lang][2] : readCopy[lang][0]}
+        <button type="button" className="underline" disabled={isFetching} onClick={() => void refetch()}>{readCopy[lang][1]}</button>
+      </div>}
       <div className="grid gap-4 md:grid-cols-3">
         <Card>
           <CardHeader className="pb-2">

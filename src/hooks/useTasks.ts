@@ -5,6 +5,7 @@ import { CUSTOM_TASK_SHEET_PREFIX } from "@/lib/customBoardType";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
 import { useAuth } from "@/hooks/useAuth";
+import { dashboardRead } from "@/lib/dashboardRead";
 import { useActivityEvents } from "@/hooks/useActivityEvents";
 import { toast } from "sonner";
 
@@ -145,9 +146,10 @@ export function useTasks(
   const client = useQueryClient();
   const userId = user?.id;
   const queryKey = useMemo(() => ["task-rows", userId, taskType, ownerId ?? null, sheetName ?? null, excludeCustomSheets], [userId, taskType, ownerId, sheetName, excludeCustomSheets]);
-  const { data: tasks = [], isLoading: loading, refetch, error: loadError } = useQuery({
+  const { data: rows, isLoading: loading, isPaused, isFetching, refetch, error: loadError } = useQuery({
     ...dashboardRefresh, queryKey, enabled: Boolean(userId),
-    queryFn: async ({ signal }) => {
+    retry: false,
+    queryFn: ({ signal: outer }) => dashboardRead(outer, async signal => {
       if (!userId) return [];
       let query = supabase
         .from("tasks")
@@ -188,8 +190,9 @@ export function useTasks(
       });
 
       return mappedTasks;
-    },
+    }),
   });
+  const tasks = rows ?? [];
   const fetchTasks = useCallback(() => refetch(), [refetch]);
   const setTasks = useCallback((update: (rows: Task[]) => Task[]) => {
     client.setQueryData<Task[]>(queryKey, previous => update(previous ?? []));
@@ -403,6 +406,9 @@ export function useTasks(
   return {
     tasks,
     loading,
+    readFailed: Boolean(loadError) || isPaused,
+    hasSnapshot: rows !== undefined,
+    isFetching,
     addTask,
     updateTask,
     deleteTask,

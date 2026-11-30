@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { dashboardRefresh } from '@/lib/dashboardRefresh';
+import { dashboardRead, readCopy } from '@/lib/dashboardRead';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { useCustomBoards } from '@/hooks/useCustomBoards';
@@ -93,7 +94,7 @@ const RenderChart = ({ data, chartType, height }: { data: { name: string; value:
 
 const Dashboard = () => {
   const { user } = useAuth();
-  const { t, dir } = useLanguage();
+  const { t, dir, lang } = useLanguage();
   const isHe = dir === "rtl";
   const { boards: customBoards } = useCustomBoards();
   const [customBoardStats, setCustomBoardStats] = useState<Record<string, { total: number; byStatus: Record<string, number> }>>({});
@@ -116,22 +117,24 @@ const Dashboard = () => {
     let active = true;
     Promise.all(dashboardBoards.map(async (board) => {
       const isTaskBoard = board.board_type === "tasks";
-      const { data } = isTaskBoard
+      const { data, error } = isTaskBoard
         ? await supabase.from("tasks").select("status").eq("sheet_name", customTaskSheetName(board.id)).eq("task_type", "personal").eq("user_id", user.id).eq("archived", false)
         : await supabase.from("custom_board_items").select("status").eq("board_id", board.id).eq("user_id", user.id);
-      const items = data || [];
+      if (error || !data) return null;
+      const items = data;
       const byStatus: Record<string, number> = {};
       for (const s of isTaskBoard ? ["טרם החל", "בטיפול", "בוצע"] : board.statuses) byStatus[s] = 0;
       items.forEach(i => { if (i.status) byStatus[i.status] = (byStatus[i.status] || 0) + 1; });
       return [board.id, { total: items.length, byStatus }] as const;
-    })).then(entries => { if (active) setCustomBoardStats(Object.fromEntries(entries)); });
+    })).then(entries => { if (active) setCustomBoardStats(Object.fromEntries(entries.filter(entry => entry !== null))); }).catch(() => {});
     return () => { active = false; };
   }, [user, customBoards]);
 
-  const { data: stats = emptyStats, isLoading: loading } = useQuery({
+  const library = useQuery({
     ...dashboardRefresh, queryKey: ['dashboard-library-stats', user?.id], enabled: Boolean(user),
-    queryFn: async () => {
-      const [bookResult, showResult] = await Promise.all([supabase.from('books').select('status'), supabase.from('shows').select('status')]);
+    retry: false,
+    queryFn: ({signal}) => dashboardRead(signal, async readSignal => {
+      const [bookResult, showResult] = await Promise.all([supabase.from('books').select('status').abortSignal(readSignal), supabase.from('shows').select('status').abortSignal(readSignal)]);
       if (bookResult.error || showResult.error) throw bookResult.error || showResult.error;
       const books = bookResult.data, shows = showResult.data;
       return {
@@ -144,8 +147,9 @@ const Dashboard = () => {
         showsWatching: shows.filter(s => s.status === 'בצפייה').length,
         showsWatched: shows.filter(s => s.status === 'נצפה').length,
       };
-    },
+    }),
   });
+  const stats = library.data ?? emptyStats;
 
   const booksChartData = [
     { name: t("toRead" as any), value: stats.booksToRead, color: COLORS[0] },
@@ -170,14 +174,13 @@ const Dashboard = () => {
   const gregorianDate = today.toLocaleDateString(isHe ? "he-IL" : "en-US", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   const timeStr = today.toLocaleTimeString(isHe ? "he-IL" : "en-US", { hour: "2-digit", minute: "2-digit" });
 
-  if (loading) return <div className="p-8 text-center text-muted-foreground">{t("loading" as any)}</div>;
-
   const isVisible = (id: string) => sections.find(s => s.id === id)?.visible ?? true;
   const getViewMode = (id: string) => sections.find(s => s.id === id)?.viewMode ?? "default";
 
   const renderSection = (sectionId: string) => {
     if (!isVisible(sectionId)) return null;
     const vm = getViewMode(sectionId);
+    if (!library.data && ['quickStats','booksChart','showsChart','comparison','progress'].includes(sectionId)) return null;
 
     switch (sectionId) {
       case "date":
@@ -371,7 +374,7 @@ const Dashboard = () => {
           <h2 className="text-xl font-bold">{t("dashboard" as any)}</h2>
         </div>
         <div className="flex gap-2">
-          {stats.totalBooks === 0 && stats.totalShows === 0 && (
+          {library.isSuccess && stats.totalBooks === 0 && stats.totalShows === 0 && (
             <div className="flex gap-2 flex-wrap">
               <SampleDataImport type="books" />
               <SampleDataImport type="shows" />
@@ -384,6 +387,11 @@ const Dashboard = () => {
         </div>
       </div>
 
+      {(!library.data || library.isError) && <div role="status" className="flex items-center gap-3 text-sm text-muted-foreground">
+        {library.isError || library.isPaused ? readCopy[lang][0] : t('loading')}
+        {library.isError && library.data && readCopy[lang][2]}
+        {(library.isError || library.isPaused) && <Button variant="outline" disabled={library.isFetching} onClick={() => void library.refetch()}>{readCopy[lang][1]}</Button>}
+      </div>}
       {/* Dashboard Customization Panel */}
       <Collapsible open={settingsOpen} onOpenChange={setSettingsOpen}>
         <CollapsibleContent>
