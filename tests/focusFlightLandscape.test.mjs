@@ -14,6 +14,7 @@ test('takeoff terrain progresses continuously past the former loop boundary', ()
   assert.equal(flightLandscapePose(0,0).altitude,0);
   assert.equal(flightLandscapePose(1,100).altitude,85);
   assert.ok(flightLandscapePose(1,100).lookDown>flightLandscapePose(0,0).lookDown);
+  assert.ok(Math.atan(flightLandscapePose(1,100).lookDown/28)<15*Math.PI/180,'keep sky in the upper third of the cruise frame');
   for(const value of [-1,NaN,Infinity])assert.ok(Object.values(flightLandscapePose(value,value)).every(Number.isFinite));
   assert.equal(flightLandscapePose(1,100000).forward,900);
 });

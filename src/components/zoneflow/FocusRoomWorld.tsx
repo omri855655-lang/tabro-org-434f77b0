@@ -8,12 +8,8 @@ const PALETTES = {
   office: { wall: '#dce9df', trim: '#356a65', floor: '#c2b8a0', wood: '#c59e72', edge: '#7e674b', sky: '#badbdf' },
   plane: { wall: '#dce7ef', trim: '#466b87', floor: '#7f98ac', wood: '#d6c5ab', edge: '#8e816f', sky: '#a2d6ed' },
 };
-const AVATARS = [
-  ['#efb78f', '#302829', '#71b7b3'], ['#d99b76', '#653b28', '#df998c'],
-  ['#8f5e43', '#2f2b2d', '#dfb35c'], ['#f3c8a4', '#9c5738', '#91ac72'],
-  ['#bb805b', '#322a27', '#b1a2cc'], ['#e8ac83', '#bd8c40', '#83a7d0'],
-  ['#79513c', '#292b32', '#afbf74'], ['#deb08e', '#743f36', '#dba7ba'],
-];
+import { FocusAvatarFigure } from './FocusAvatarFigure';
+import { avatarFlagGlyph, avatarHex, AVATAR_PANTS, AVATAR_SHIRTS } from '@/lib/focusAvatar';
 
 function RoomPlant({ x, y }: { x: number; y: number }) {
   return <g transform={`translate(${x} ${y})`}>
@@ -51,40 +47,24 @@ function RoomAvatar({ person, walking }: { person: FocusRoomParticipant; walking
   const seated=person.seated&&!travelling;
   const seed = [...person.userId].reduce((sum, letter) => sum + letter.charCodeAt(0), 0);
   const variant = Number.isInteger(person.avatarStyle) && person.avatarStyle! >= 0 ? person.avatarStyle! : seed;
-  const preset=AVATARS[variant % AVATARS.length],design=decodeAvatar(variant);
-  const hex=(color:number)=>`#${color.toString(16).padStart(6,'0')}`;
-  const [skin,hair,shirt]=variant<8?preset:[hex(AVATAR_SKINS[design.skin]),hex(AVATAR_HAIR[design.hair]),preset[2]];
+  const design=decodeAvatar(variant), skin=avatarHex(AVATAR_SKINS[design.skin]), hair=avatarHex(AVATAR_HAIR[design.hair]), shirt=avatarHex(AVATAR_SHIRTS[design.shirt]);
   return <g ref={root} className={`focus-world-person ${travelling || walking && person.isMe ? 'is-walking' : ''} ${seated ? 'is-seated' : ''}`}
     data-participant={person.userId} style={{ transform: `translate(${person.x * 10}px, ${person.y * 7}px)` }}>
     <title>{person.displayName}</title>
     <ellipse cy="8" rx="34" ry="10" fill="#263b33" opacity=".18" />
     {person.isMe && <ellipse cy="7" rx="40" ry="15" fill="none" stroke="#288579" strokeWidth="3" opacity=".6" />}
-    <g className="focus-world-body focus-world-illustrated">
-      <path className="focus-world-leg-left" d={seated ? 'M-15-5-22 12H-5V-3' : 'M-17-17-19 4H-4V-15'} fill="#344451" />
-      <path className="focus-world-leg-right" d={seated ? 'M15-5 22 12H5V-3' : 'M17-17 19 4H4V-15'} fill="#344451" />
-      <path d="M-30-51Q0-69 30-51L26-10Q0 0-26-10Z" fill={shirt} stroke="#ffffff" strokeOpacity=".25" strokeWidth="2" />
-      <path className="focus-world-arm-left" d="M-28-49Q-40-33-30-14" stroke={skin} strokeWidth="12" strokeLinecap="round" fill="none" />
-      <path className="focus-world-arm-right" d="M28-49Q40-33 30-14" stroke={skin} strokeWidth="12" strokeLinecap="round" fill="none" />
-      <ellipse cy="-82" rx="35" ry="39" fill={skin} />
-      <ellipse cx="-34" cy="-76" rx="5" ry="9" fill={skin} /><ellipse cx="34" cy="-76" rx="5" ry="9" fill={skin} />
-      {variant % 3 === 0 ? <path d="M-35-88Q-40-127 0-124Q41-125 35-84L21-105Q-9-90-25-104Z" fill={hair} /> :
-        variant % 3 === 1 ? <path d="M-34-83Q-45-121-9-124Q31-132 37-90L30-68 24-98Q-13-83-30-104Z" fill={hair} /> :
-          <path d="M-34-90Q-28-132 13-124L37-102 30-83 20-103Q-3-93-26-106Z" fill={hair} />}
-      <g className="focus-world-eyes"><ellipse cx="-12" cy="-79" rx="4" ry="5" fill="#332e2a" /><ellipse cx="12" cy="-79" rx="4" ry="5" fill="#332e2a" /></g>
-      {variant % 4 === 0 && <g fill="none" stroke="#594b44" strokeWidth="2.5"><circle cx="-12" cy="-79" r="10" /><circle cx="12" cy="-79" r="10" /><path d="M-2-79H2" /></g>}
-      <path d="M-6-64Q0-60 6-64" stroke="#955e4d" strokeWidth="2" fill="none" strokeLinecap="round" />
-      <ellipse cx="-23" cy="-68" rx="6" ry="3" fill="#cf8174" opacity=".3" /><ellipse cx="23" cy="-68" rx="6" ry="3" fill="#cf8174" opacity=".3" />
-      {person.status === 'focusing' && <g fill="none" stroke="#37505a" strokeWidth="5"><path d="M-34-85Q-32-131 0-131Q34-128 34-85" /><path d="M-35-88V-72M35-88V-72" strokeWidth="9" strokeLinecap="round" /></g>}
-    </g>
+    <g className="focus-world-body focus-world-illustrated"><FocusAvatarFigure style={variant} seated={seated}/></g>
     <g className="focus-world-pixel" shapeRendering="crispEdges">
-      <path d="M-20-20H-4V6H-24V-2H-20ZM4-20H20V-2H24V6H4Z" fill="#344451"/>
+      <path d="M-20-20H-4V6H-24V-2H-20ZM4-20H20V-2H24V6H4Z" fill={avatarHex(AVATAR_PANTS[design.pants])}/>
       <path d="M-28-58H28V-14H-28Z" fill={shirt}/><path d="M-40-54H-28V-20H-40ZM28-54H40V-20H28Z" fill={skin}/>
       <path d="M-28-114H28V-104H36V-66H28V-58H-28V-66H-36V-104H-28Z" fill={skin}/>
-      <path d="M-28-120H28V-110H36V-92H24V-102H0V-94H-28V-80H-36V-110H-28Z" fill={hair}/>
+      {design.cut!==2&&<path d="M-28-120H28V-110H36V-92H24V-102H0V-94H-28V-80H-36V-110H-28Z" fill={hair}/>}
+      {design.cut===1 && <path d="M-36-92H-28V-60H-36ZM28-92H36V-60H28Z" fill={hair}/>}
+      {design.accessory===1 && <path d="M-24-92H-3V-73H-24ZM3-92H24V-73H3ZM-3-84H3" fill="none" stroke="#403f42" strokeWidth="3"/>}
       <path d="M-18-87H-10V-77H-18ZM10-87H18V-77H10Z" fill="#302c30"/><path d="M-7-68H7V-64H-7Z" fill="#995e4d"/>
-      {person.status==='focusing'&&<path d="M-40-94V-114H-32V-126H32V-114H40V-94M-42-94V-72M42-94V-72" fill="none" stroke="#3f5962" strokeWidth="8"/>}
+      {design.accessory===0&&<path d="M-40-94V-114H-32V-126H32V-114H40V-94M-42-94V-72M42-94V-72" fill="none" stroke="#3f5962" strokeWidth="8"/>}
     </g>
-    <g transform="translate(0 -151)" pointerEvents="none"><rect x="-66" y="-13" width="132" height="25" rx="12" fill="#fffaf0" fillOpacity=".95" /><text textAnchor="middle" y="4" fontSize="13" fontWeight="600" fill="#38534b">{person.displayName.length > 16 ? `${person.displayName.slice(0, 15)}…` : person.displayName}</text>{person.status === 'focusing' && <circle cx="-54" cy="-1" r="3" fill="#3c9a78" />}</g>
+    <g transform="translate(0 -151)" pointerEvents="none"><rect x="-66" y="-13" width="132" height="25" rx="12" fill="#fffaf0" fillOpacity=".95" /><text textAnchor="middle" y="4" fontSize="13" fontWeight="600" fill="#38534b">{avatarFlagGlyph(person.flag)} {person.displayName.length > 16 ? `${person.displayName.slice(0, 15)}…` : person.displayName}</text>{person.status === 'focusing' && <circle cx="-54" cy="-1" r="3" fill="#3c9a78" />}</g>
   </g>;
 }
 

@@ -4,6 +4,7 @@ import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import type { RoomAtmosphere, RoomGraphics } from '@/lib/focusRoomJourney';
 import { resolveRoomDaylight, type RoomDaylight, type RoomWeather } from '@/lib/focusAtmosphere';
 import { sceneryTravel, type SceneryPreset } from '@/lib/focusScenerySettings';
+import { buildParkAvenue } from './focusParkAvenue';
 import { buildAirportAircraft } from './focusAirportAircraft';
 
 /** Parked gate aircraft placement (the taxiing model scaled down) and its forward door, which the jet bridge meets. */
@@ -20,7 +21,8 @@ export function createRoomScenery(renderer: THREE.WebGLRenderer, windows: THREE.
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(62, 3, .1, 220);
   camera.position.set(0, 5, 14); camera.lookAt(0, 5, -30);
-  const width = Math.min(graphics === 'illustrated' ? 768 : 1536, renderer.capabilities.maxTextureSize);
+  const wide = (renderer.domElement?.clientWidth ?? 0) >= 800;
+  const width = Math.min(graphics === 'illustrated' ? 768 : graphics === 'cinematic' && wide ? 2304 : 1536, renderer.capabilities.maxTextureSize);
   const target = new THREE.WebGLRenderTarget(width, Math.round(width / 3));
   const resources = new Set<{ dispose: () => void }>([target]);
   const cube = new THREE.BoxGeometry(), sphere = new THREE.SphereGeometry(1, 16, 12);
@@ -37,20 +39,44 @@ export function createRoomScenery(renderer: THREE.WebGLRenderer, windows: THREE.
   const hemisphere = new THREE.HemisphereLight(0xeaf4ff, 0x637960, 2);
   const sun = new THREE.DirectionalLight(0xffebce, 2.5); sun.position.set(-20, 30, 15); scene.add(hemisphere, sun);
   const airport = kind === 'airport';
-  const urban = !airport && (preset !== 'auto' || ['city-cafe', 'office', 'modern-library'].includes(kind));
-  const high = !airport && preset.endsWith('-high'), tokyo = !airport && preset.startsWith('tokyo');
-  const historic = !urban && ['heritage-library', 'grand', 'monastery-library'].includes(kind);
-  const eyeHeight = high ? 24 : 5;
+  const park = kind === 'park-suite' ? buildParkAvenue(scene,graphics==='illustrated') : undefined;
+  if(park)resources.add(park);
+  const urban = !park && !airport && (preset !== 'auto' || ['city-cafe', 'office', 'modern-library'].includes(kind));
+  const high = !park && !airport && preset.endsWith('-high'), tokyo = !airport && preset.startsWith('tokyo');
+  const european = !park && !airport && preset === 'auto';
+  const historic = european && !urban;
+  const eyeHeight = park ? 102 : high ? 24 : 5;
   camera.position.y = eyeHeight;
   if (high) {
     // Shift the frame down instead of tilting the camera, so towers stay vertical from a high floor.
     camera.fov = 74; camera.aspect = 3 / 1.236; camera.setViewOffset(3000, 1236, 0, 236, 3000, 1000);
   }
-  camera.lookAt(0, eyeHeight, -30);
+  if(park){camera.far=1000;camera.fov=48;camera.position.z=56;camera.updateProjectionMatrix();camera.lookAt(0,8,-213);}
+  else camera.lookAt(0, eyeHeight, -30);
   scene.name = `living-scenery-${airport ? 'airport' : preset}`;
   // The wide panorama reaches far to the sides; the ground must extend into the fog so no edge shows.
   const ground = box(urban || airport ? 0x8e9596 : 0x657c55, [0, -.3, -150], [700, .5, 420]);
+  if(park)ground.visible=false;
   const streetZ = high ? -36 : -6;
+  if (graphics !== 'illustrated' && !high && !airport && !park) {
+    // Foreground furniture gives windows a human scale against the distant facades.
+    const terrace = kind === 'cafe' || kind === 'city-cafe';
+    for (const x of [-12, -5, 6, 14]) {
+      const z = urban ? streetZ + 6.8 : -9 + Math.sin(x) * 3;
+      if (terrace) {
+        mesh(sphere, 0x997b5c, [x,.82,z], [.68,.055,.68]);
+        box(0x414642,[x,.4,z],[.1,.8,.1]);
+        for (const sign of [-1,1]) {
+          box(0x765e48,[x+sign*.87,.47,z],[.46,.07,.46]);
+          box(0x765e48,[x+sign*1.07,.74,z],[.06,.51,.46]);
+          for (const dz of [-.17,.17]) box(0x414642,[x+sign*.87,.23,z+dz],[.065,.46,.065]);
+        }
+      } else {
+        for (const dz of [-.21,0,.21]) box(0x80664c,[x,.55,z+dz],[2.2,.09,.17]);
+        for (const dx of [-.78,.78]) box(0x4c554b,[x+dx,.26,z],[.14,.52,.49]);
+      }
+    }
+  }
   if (urban) {
     box(0x515a60, [0, .01, streetZ], [400, .04, 9]);
     for (let x = -196; x < 200; x += 7) box(0xe9e0c6, [x, .04, streetZ], [3, .02, .12]);
@@ -59,9 +85,55 @@ export function createRoomScenery(renderer: THREE.WebGLRenderer, windows: THREE.
     box(0xb9b6ac, [0, .03, streetZ - 6.6], [400, .06, 4.2]);
     for (let x = -60; x <= 60; x += 15) { box(0x3d474c, [x, 2.2, streetZ + 5.1], [.14, 4.4, .14]); box(0x3d474c, [x + .45, 4.35, streetZ + 5.1], [1, .1, .14]); }
     if (high) for (const x of [-72, -28, 28, 72]) box(0x515a60, [x, .02, -70], [5, .04, 60]);
-  } else if (!airport) box(0xc5baa0, [0, .01, -10], [5, .04, 90]);
+  } else if (!airport && !park) {
+    box(0xc5baa0, [0, .01, -10], [5, .04, 90]);
+    if (graphics !== 'illustrated') {
+      // A tiled lawn and low stone beds give the near ground a scale beneath the distant houses.
+      const n = 64, lawn = new Uint8Array(n * n * 4);
+      for (let y=0;y<n;y++) for (let x=0;x<n;x++) {
+        const v = (x*23+y*47+x*y*11)%15 + 5*Math.sin(2*Math.PI*x/n) + 2*Math.cos(4*Math.PI*y/n);
+        lawn.set([106+v,120+v,81+v*.8,255],4*(y*n+x));
+      }
+      const grass = new THREE.DataTexture(lawn,n,n);
+      grass.colorSpace=THREE.SRGBColorSpace;grass.wrapS=grass.wrapT=THREE.RepeatWrapping;grass.repeat.set(160,96);
+      grass.generateMipmaps=true;grass.minFilter=THREE.LinearMipmapLinearFilter;grass.magFilter=THREE.LinearFilter;grass.needsUpdate=true;
+      const grassFinish = new THREE.MeshStandardMaterial({map:grass,roughness:1});
+      ground.material=grassFinish; resources.add(grass);resources.add(grassFinish);
+      for (const side of [-1,1]) {
+        for (const z of [-18,-5]) {
+          const x = side * 8;
+          box(0x74664e,[x,.15,z],[5,.31,5.6]);
+          for (const end of [-1,1]) {
+            box(0xb1a58d,[x+end*2.5,.3,z],[.17,.61,5.85]);
+            box(0xc8bda2,[x,.3,z+end*2.83],[5.15,.61,.17]);
+          }
+          for (let j=0;j<10;j++) mesh(sphere,j%3 ? 0x61754c : 0x8d9172,
+            [x+(j%2-.5)*2,.5,z+(Math.floor(j/2)-2)*.93],[.93,.52+(j%3)*.19,.78]);
+        }
+        box(0xa49a83,[side*2.57,.075,-18],[.18,.15,70]);
+        for(let i=0;i<15;i++){
+          const x=side*(3.4+.45*Math.sin(i*2)),z=6-i*2.8;
+          mesh(sphere,i%3?0x5c704e:0x778262,[x,.25,z],[.82,.45+.16*Math.cos(i),1.12]);
+        }
+      }
+      for(let i=0;i<28;i++){
+        const z=9-i*1.9;
+        box(0xa49a83,[0,.035,z],[4.95,.008,.035]);
+        box(0xa49a83,[i%2?.85:-.85,.035,z-.94],[.032,.008,1.86]);
+      }
+      if (kind !== 'cafe') {
+        // A low basin breaks the central path without blocking views of the quadrangle.
+        const drum = new THREE.CylinderGeometry(1,1,1,40), lip = new THREE.TorusGeometry(1,.07,8,40);
+        resources.add(drum); resources.add(lip);
+        mesh(drum,0xb6aa91,[0,.14,-15],[2.12,.28,2.12]);
+        mesh(drum,0x9d927c,[0,.39,-15],[1.68,.36,1.68]);
+        mesh(drum,0x627f7b,[0,.58,-15],[1.55,.03,1.55]);
+        mesh(lip,0xd5cbb4,[0,.59,-15],[1.62,1.62,1]).rotation.x=-Math.PI/2;
+      }
+    }
+  }
   // Layered silhouettes create depth beyond the garden or street.
-  if (!urban && !airport) for (let i = 0; i < 9; i++) mesh(sphere, 0x6f8d8c, [(i - 4) * 24, -6, -92 - i % 3 * 9], [27, 19 + i % 4 * 3, 12]);
+  if (!park && !urban && !airport) for (let i = 0; i < 9; i++) mesh(sphere, 0x6f8d8c, [(i - 4) * 24, -6, -92 - i % 3 * 9], [27, 19 + i % 4 * 3, 12]);
   const lit = new THREE.MeshStandardMaterial({ color: 0xd6c7a4, emissive: 0xffc778, emissiveIntensity: 0 }); resources.add(lit);
   const windowGeometry = new THREE.BoxGeometry(.65, 1.05, .04); resources.add(windowGeometry);
   const windowMatrices: THREE.Matrix4[] = [];
@@ -70,14 +142,36 @@ export function createRoomScenery(renderer: THREE.WebGLRenderer, windows: THREE.
     // City rows fill the whole panorama width; the historic row stays a short quadrangle.
     const count = urban ? 25 : 11;
     for (let i = 0; i < count; i++) {
-      const x = (i - (count - 1) / 2) * 8, z = historic ? -44 : high ? -46 - i % 3 * 7 : -23 - i % 3 * 3, h = historic ? 11 : high ? 10 + (i * 13) % 23 : 9 + i % 4 * 2; // high floors look over most nearby roofs
+      const x = (i - (count - 1) / 2) * 8, z = historic ? -29-i%3*2 : high ? -46 - i % 3 * 7 : -23 - i % 3 * 3, h = historic ? 10+i%4*1.4 : high ? 10 + (i * 13) % 23 : 9 + i % 4 * 2;
       box(historic ? [0xb9b1a1, 0xcbb99d, 0xa7b2af, 0xbda99a][i % 4] : facadeColors[i % 4], [x, h / 2, z], [7.6, h, 5]);
       for (const y of [1.2, h - .5, h + .15]) box(0xe1d5bd, [x, y, z + 2.65], [8, .22, .38]);
-      if (historic) { const roof = new THREE.ConeGeometry(5.8, 3.5, 4); resources.add(roof); const m = mesh(roof, 0x4d6265, [x, h + 1.6, z], [1, 1, 1]); m.rotation.y = Math.PI / 4; }
+      if (european) {
+        const pitch=.58+(i%3)*.07, tile=i%3===0?0x805649:0x4d6265;
+        for(const side of [-1,1]){
+          const roof=box(tile,[x,h+.92,z+side*1.43],[7.96,.23,3.05/Math.cos(pitch)]);
+          roof.rotation.x=side*pitch;
+        }
+        box(0xa5826e,[x+2.35,h+2,z+.2],[.55,2,.62]);
+        box(0x604e47,[x+2.35,h+3,z+.2],[.69,.2,.75]);
+        for(const wx of [x-2.5,x,x+2.5]){
+          for(const side of [-1,1])box(0x516b5e,[wx+side*.6,h-2.75,z+2.59],[.28,1.45,.11]);
+          box(0xe1d5bd,[wx,h-3.49,z+2.68],[1.65,.14,.39]);
+          box(0x52636a,[wx,h-2.75,z+2.58],[.86,1.45,.08]);
+        }
+      }
       if (urban) {
         // Shop fronts sit on each facade rather than floating in front of the row.
         box(tokyo ? 0x786978 : 0x516b5e, [x, 2.55, z + 2.95], [6.4, .3, .9]);
         box(0x3f5059, [x, 1.25, z + 2.56], [5.6, 1.9, .06]);
+        if (european && i%3!==0 && graphics!=='illustrated') {
+          const dye=i%2 ? 0x864e40 : 0x46645d;
+          for(let stripe=0;stripe<9;stripe++){
+            const xx=x+(stripe-4)*.66,color=stripe%2?0xe4d7bd:dye;
+            box(color,[xx,2.88,z+3.27],[.66,.065,1.49]).rotation.x=.22;
+            box(color,[xx,2.61,z+3.99],[.66,.22,.06]);
+          }
+          for(const post of [-1.8,0,1.8])box(0x988b74,[x+post,1.3,z+2.63],[.08,2.1,.1]);
+        }
         if (tokyo) box([0xc8574b, 0xd9ab3c, 0x4c84b4][i % 3], [x + 3.25, Math.min(h - 1.5, 5.5), z + 2.8], [.5, Math.min(5, h * .45), .22]);
       }
       for (let row = 0; row < Math.floor(h / 2.4); row++) for (let col = -2; col <= 2; col++) {
@@ -88,7 +182,7 @@ export function createRoomScenery(renderer: THREE.WebGLRenderer, windows: THREE.
       }
     }
   }
-  if (urban) {
+  if (urban && !european) {
     // Distant towers sit behind the street facades, with a different silhouette for each city.
     for (let i = 0; i < 39; i++) {
       const x = (i - 19) * 8, h = 17 + (i * 17) % 37, z = -90 - i % 3 * 8;
@@ -105,15 +199,38 @@ export function createRoomScenery(renderer: THREE.WebGLRenderer, windows: THREE.
   }
   if (windowMatrices.length) { const lights = new THREE.InstancedMesh(windowGeometry, lit, windowMatrices.length); windowMatrices.forEach((m, i) => lights.setMatrixAt(i, m)); lights.computeBoundingSphere(); scene.add(lights); resources.add(lights); }
   const trees = new THREE.Group(); scene.add(trees);
-  if (!airport) {
+  if (!airport && !park) {
     const leafGeometry = new THREE.IcosahedronGeometry(1, 2); resources.add(leafGeometry);
+    if (graphics !== 'illustrated') {
+      const p = leafGeometry.getAttribute('position');
+      for (let i=0; i<p.count; i++) {
+        const x=p.getX(i), y=p.getY(i), z=p.getZ(i);
+        const radius=1+.12*Math.sin(x*13+z*7)*Math.cos(y*15)+.055*Math.sin(z*28+y*9);
+        p.setXYZ(i,x*radius,y*radius,z*radius);
+      }
+      leafGeometry.computeVertexNormals(); leafGeometry.computeBoundingSphere();
+    }
     const leaves = new THREE.InstancedMesh(leafGeometry, material(0x52754e), 96);
     const trunks = new THREE.InstancedMesh(cube, material(0x685648), 24);
     const transform = new THREE.Object3D();
     for (let i = 0; i < 24; i++) {
       const x = (i % 12 - 5.5) * 7 + Math.sin(i * 3) * 2, z = high ? -15 - Math.floor(i / 12) * 12 : -18 - Math.floor(i / 12) * 25;
       transform.position.set(x, 3, z); transform.scale.set(.32, 6, .32); transform.updateMatrix(); trunks.setMatrixAt(i, transform.matrix);
-      for (let j = 0; j < 4; j++) { transform.position.set(x + Math.sin(j * 2) * 1.1, 5.3 + j * .65, z + Math.cos(j * 2)); transform.scale.set(1.8 + i % 3 * .25, 2.2, 1.8); transform.updateMatrix(); leaves.setMatrixAt(i * 4 + j, transform.matrix); }
+      if (graphics !== 'illustrated' && historic) {
+        const disk = mesh(sphere,0x595e41,[x,.009,z],[1.48,.045,1.15]);
+        disk.rotation.y=i*1.7;
+        for(const side of [-1,1]) {
+          const branch=box(0x685648,[x+side*.48,3.56,z],[.15,2.05,.17]);
+          branch.rotation.z=-side*.47;
+        }
+      }
+      for (let j = 0; j < 4; j++) {
+        const angle = j*2.4+i*1.7, spread = 1.1 + .35*Math.sin(i);
+        transform.position.set(x + Math.sin(angle)*spread, 4.8+j*.6+Math.sin(i*3)*.7, z+Math.cos(angle)*spread);
+        transform.scale.set(1.8+i%3*.25,1.8+.6*Math.cos(angle),1.65);
+        transform.updateMatrix(); leaves.setMatrixAt(i*4+j, transform.matrix);
+        leaves.setColorAt(i*4+j,new THREE.Color().setHSL(.21+.02*Math.sin(angle),.16,.69+.15*Math.cos(angle)));
+      }
     }
     leaves.computeBoundingSphere(); trunks.computeBoundingSphere(); trees.add(leaves, trunks); resources.add(leaves); resources.add(trunks);
   }
@@ -150,6 +267,14 @@ export function createRoomScenery(renderer: THREE.WebGLRenderer, windows: THREE.
     transit.name = 'taxiing-aircraft';
     // Parked at the gate inside the window panorama; the jet bridge runs from the terminal facade to the forward door.
     const parked = transit.clone(true); parked.name = 'parked-gate-aircraft'; parked.position.set(GATE.x, 0, GATE.z); parked.scale.setScalar(GATE.scale); scene.add(parked);
+    if (graphics !== 'illustrated') {
+      // Stand lead-in, wheel stops and a hatched equipment bay beside the gate.
+      box(0xd9ad4d,[GATE.x+13,.075,GATE.z],[26,.015,.12]);
+      for (const dx of [-3,-1.5,0]) box(0xd9ad4d,[GATE.x+dx,.076,GATE.z],[.14,.018,1.5]);
+      for (let i=0;i<10;i++) {
+        const stripe=box(0xd0c7ad,[GATE.x+i*.7,.075,GATE.z+4.8],[.12,.014,2.2]); stripe.rotation.y=.48;
+      }
+    }
     box(0xa7b0af, [-42, .02, -7], [56, .04, 18]);
     for (let x = -66; x <= -16; x += 5) box(0x818e90, [x, .043, -7], [.045, .008, 17.5]);
     for (const z of [-.5, -6, -11.5]) box(0x818e90, [-42, .044, z], [55, .008, .045]);
@@ -212,7 +337,7 @@ export function createRoomScenery(renderer: THREE.WebGLRenderer, windows: THREE.
   const cloudTexture = new THREE.DataTexture(cloudPixels, 128, 64); cloudTexture.flipY = true; cloudTexture.colorSpace = THREE.SRGBColorSpace; cloudTexture.magFilter = THREE.LinearFilter; cloudTexture.needsUpdate = true;
   const cloudMaterial = new THREE.SpriteMaterial({ map: cloudTexture, transparent: true, depthWrite: false, fog: true });
   resources.add(cloudTexture); resources.add(cloudMaterial);
-  const clouds = new THREE.Group(); clouds.position.y = high ? 26 : 0; scene.add(clouds);
+  const clouds = new THREE.Group(); clouds.position.y = park ? 145 : high ? 26 : 0; if(park)clouds.position.z=-200; scene.add(clouds);
   for (let i = 0; i < 12; i++) {
     const cloud = new THREE.Sprite(cloudMaterial);
     cloud.position.set((i % 6 - 2.5) * 34 + Math.sin(i * 5) * 9, 24 + (i * 7) % 3 * 5, -70 - Math.floor(i / 6) * 34);
@@ -233,19 +358,35 @@ export function createRoomScenery(renderer: THREE.WebGLRenderer, windows: THREE.
   const skyTexture = new THREE.DataTexture(skyPixels, 1, 64); skyTexture.colorSpace = THREE.SRGBColorSpace; skyTexture.magFilter = THREE.LinearFilter; resources.add(skyTexture);
   const paintSky = ([top, middle, horizon]: number[]) => {
     const a = new THREE.Color(), b = new THREE.Color();
+    // The tower camera looks down; its horizon lies near the top of the window.
+    const lower = park ? .88 : .45, upper = park ? .96 : .7;
     for (let row = 0; row < 64; row++) {
       const v = row / 63;
       const raw = THREE.LinearSRGBColorSpace; // keep raw sRGB bytes; the texture itself is tagged sRGB
-      if (v < .45) a.setHex(horizon, raw); else if (v < .7) a.setHex(horizon, raw).lerp(b.setHex(middle, raw), (v - .45) / .25); else a.setHex(middle, raw).lerp(b.setHex(top, raw), (v - .7) / .3);
+      if (v < lower) a.setHex(horizon, raw);
+      else if (v < upper) a.setHex(horizon, raw).lerp(b.setHex(middle, raw), (v - lower) / (upper - lower));
+      else a.setHex(middle, raw).lerp(b.setHex(top, raw), (v - upper) / (1 - upper));
       skyPixels.set([Math.round(a.r * 255), Math.round(a.g * 255), Math.round(a.b * 255), 255], row * 4);
     }
     skyTexture.needsUpdate = true;
   };
   const batches = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  const streetscape = new THREE.MeshStandardMaterial({vertexColors:true,roughness:.85});resources.add(streetscape);
   for (const object of [...scene.children]) {
     if (!(object instanceof THREE.Mesh) || object instanceof THREE.InstancedMesh || Array.isArray(object.material) || object === ground) continue;
-    object.updateMatrixWorld(); const parts = batches.get(object.material) || [];
-    parts.push(object.geometry.clone().applyMatrix4(object.matrixWorld)); batches.set(object.material, parts); scene.remove(object);
+    object.updateMatrixWorld();
+    const part=object.geometry.clone().applyMatrix4(object.matrixWorld);
+    let finish=object.material;
+    // Keep the individually animated airfield lights separate. Fixed street/court masonry
+    // shares one lighting response, so its colours need not cost a draw call each.
+    if(!airport && finish instanceof THREE.MeshStandardMaterial && materials.get(finish.color.getHex())===finish){
+      const colors=new THREE.Uint8BufferAttribute(new Uint8Array(part.getAttribute('position').count*3),3,true);
+      const {r,g,b}=finish.color;
+      for(let i=0;i<colors.count;i++)colors.setXYZ(i,r,g,b);
+      part.setAttribute('color',colors);finish=streetscape;
+    }
+    const parts=batches.get(finish)||[];
+    parts.push(part);batches.set(finish,parts);scene.remove(object);
   }
   for (const [material, parts] of batches) {
     const geometry = mergeGeometries(parts); parts.forEach(part => part.dispose());
@@ -270,16 +411,21 @@ export function createRoomScenery(renderer: THREE.WebGLRenderer, windows: THREE.
   });
   let previousKey = '', last = -1, clock = 0, lastMotionClock = 0, stopped = false;
   let distantLandscape: THREE.DataTexture | undefined;
-  if (!urban && !airport && graphics !== 'illustrated') new RGBELoader().loadAsync('/focus-assets/forest_slope.hdr').then(texture => {
+  if (!park && !urban && !airport && graphics !== 'illustrated') new RGBELoader().loadAsync('/focus-assets/forest_slope.hdr').then(texture => {
     if (stopped) { texture.dispose(); return; }
     texture.mapping = THREE.EquirectangularReflectionMapping;
     resources.add(texture); distantLandscape = texture; previousKey = '';
   }).catch(() => { /* The layered geometry remains usable when the local HDR is unavailable. */ });
   return {
-    update(dt: number, daylight: RoomDaylight, weather: RoomWeather, moving: boolean) {
+    update(dt: number, daylight: RoomDaylight, weather: RoomWeather, moving: boolean, viewer?: THREE.Vector3) {
       if (stopped) return;
       if (moving) clock += Math.min(dt, .1);
-      const phase = resolveRoomDaylight(daylight), key = `${phase}:${weather}`;
+      // Translate rather than pan: near objects shift more than the skyline.
+      const offset = (v: number, scale: number) => Math.round(THREE.MathUtils.clamp(v*scale,-3,3)*12)/12;
+      const cx = viewer ? offset(viewer.x,.35) : 0, cy = viewer ? offset(viewer.y-2,.22) : 0;
+      const cz = viewer ? offset(viewer.z,.25) : 0;
+      camera.position.set(cx,eyeHeight+cy,(park?56:14)+cz);
+      const phase = resolveRoomDaylight(daylight), key = `${phase}:${weather}:${cx}:${cy}:${cz}`;
       const step = Math.floor(clock * (graphics === 'illustrated' ? 8 : 12));
       if (key === previousKey && step === last) return;
       previousKey = key; last = step;
@@ -288,8 +434,11 @@ export function createRoomScenery(renderer: THREE.WebGLRenderer, windows: THREE.
       const sky = night ? 0x1b2a47 : wet ? 0xa9b4ba : sunset ? 0xf0b98a : 0xcfe2ea;
       // The forest HDR suits clear daylight only; other moods need a visible sky so the windows change with them.
       paintSky(night ? [0x050b1a, 0x13213b, sky] : wet ? [0x6f7e89, 0x95a3ab, sky] : sunset ? [0x46507f, 0xd98d72, sky] : [0x5f9bd0, 0x9fc6e2, sky]);
-      scene.background = distantLandscape && !night && !sunset && !wet ? distantLandscape : skyTexture; scene.backgroundIntensity = .9;
-      scene.fog = new THREE.Fog(sky, wet ? 35 : 65, 170);
+      scene.environment = distantLandscape && !night && !wet ? distantLandscape : null;
+      scene.environmentIntensity = .35;
+      scene.background = skyTexture; scene.backgroundIntensity = park ? 1 : .9;
+      scene.fog = park ? new THREE.Fog(sky,wet?90:195,wet?390:720) : new THREE.Fog(sky, wet ? 35 : 65, 170);
+      park?.update(night,sunset);
       stars.visible = night && !wet;
       hemisphere.intensity = night ? .16 : wet ? 1.2 : sunset ? 1.3 : 2; hemisphere.color.set(night ? 0x6f86b0 : sunset ? 0xffd9b8 : 0xeaf4ff);
       sun.intensity = night ? .18 : wet ? .6 : sunset ? 2 : 2.5; sun.color.set(night ? 0x8eb8ea : sunset ? 0xff9f5a : 0xffedcc);
