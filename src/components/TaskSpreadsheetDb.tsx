@@ -43,6 +43,7 @@ import { Input } from "@/components/ui/input";
 import { taskHeaders } from "@/data/initialTasks";
 import { useCompactWorkspace } from '@/hooks/use-mobile';
 import { useLanguage } from '@/hooks/useLanguage';
+import { readCopy } from '@/lib/dashboardRead';
 import { mobileWorkspaceCopy } from '@/lib/mobileWorkspaceCopy';
 import { useTaskColumnVisibility } from '@/hooks/useTaskColumnVisibility';
 import { OPTIONAL_TASK_COLUMNS, taskColumnStorageKey } from '@/lib/taskColumnVisibility';
@@ -424,7 +425,7 @@ const TaskSpreadsheetDb = ({ title, taskType, readOnly = false, showYearSelector
   const effectiveOwnerId = fixedSheetOwnerId ?? user?.id;
   const columnVisibility = useTaskColumnVisibility(taskColumnStorageKey(user?.id || "guest", effectiveOwnerId || "guest", taskType, effectiveSheet));
   const visibleColumns = TASK_TABLE_COLUMNS.filter(column => !columnVisibility.hidden.includes(column.key));
-  const { tasks, loading, addTask, updateTask, deleteTask, refetch } = useTasks(taskType, effectiveSheet, effectiveOwnerId, !displayId);
+  const { tasks, loading, readFailed, hasSnapshot, isFetching, addTask, updateTask, deleteTask, refetch } = useTasks(taskType, effectiveSheet, effectiveOwnerId, !displayId);
   const [selectedRow, setSelectedRow] = useState<string | null>(null);
   const [editingCell, setEditingCell] = useState<{ row: string; field: keyof Task } | null>(null);
   const [aiDialogOpen, setAiDialogOpen] = useState(false);
@@ -1131,6 +1132,11 @@ const TaskSpreadsheetDb = ({ title, taskType, readOnly = false, showYearSelector
     );
   };
 
+  const readNotice = readFailed && <div role="status" className="flex items-center justify-center gap-3 p-4 text-muted-foreground">
+    <span>{hasSnapshot ? readCopy[lang][2] : readCopy[lang][0]}</span>
+    <Button variant="outline" disabled={isFetching} onClick={() => void refetch()}>{readCopy[lang][1]}</Button>
+  </div>;
+  if (readFailed && !hasSnapshot) return readNotice;
   if (loading) {
     return (
       <div className="flex items-center justify-center h-full">
@@ -1143,6 +1149,7 @@ const TaskSpreadsheetDb = ({ title, taskType, readOnly = false, showYearSelector
   return (
     <div className={cn('flex min-h-0 min-w-0 flex-col bg-background', isMobile ? 'min-h-full' : 'h-full')} dir="rtl">
       {/* Shared sheet collapse toggle */}
+      {readNotice}
       {isSharedSheet && (
         <div className="flex items-center gap-2 px-4 py-2 bg-accent/30 border-b border-border">
           <Button

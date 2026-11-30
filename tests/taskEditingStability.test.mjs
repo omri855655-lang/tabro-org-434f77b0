@@ -5,6 +5,7 @@ import vm from "node:vm";
 import ts from "typescript";
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import * as refreshPolicy from '../src/lib/dashboardRefresh.ts';
+import * as dashboardReads from '../src/lib/dashboardRead.ts';
 import * as boardTypes from '../src/lib/customBoardType.ts';
 
 const source = fs.readFileSync(new URL("../src/hooks/useTasks.ts", import.meta.url), "utf8");
@@ -26,6 +27,7 @@ function setup(client = new QueryClient({ defaultOptions: { queries: { retry: fa
   const imports = {
     react: fakeReact,
     '@/lib/dashboardRefresh': refreshPolicy,
+    '@/lib/dashboardRead': dashboardReads,
     '@/lib/customBoardType': boardTypes,
     '@tanstack/react-query': {useQueryClient: () => client, useQuery(options) {
       observer = new QueryObserver(client, options); unsubscribe = observer.subscribe(() => {}); return observer.getCurrentResult();
