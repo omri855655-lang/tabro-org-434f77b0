@@ -3,6 +3,14 @@ import test from 'node:test';
 import { normalizeFocusPresence } from '../src/lib/focusRoomPresence.ts';
 
 const me={userId:'owner',displayName:'Me',x:50,y:69,status:'focusing',seated:true,activity:'book',durationMinutes:50};
+test('flags follow the latest peer snapshot, including deliberate removal and old clients',()=>{
+  const peer={userId:'peer',flag:'FR',onlineAt:'2026-11-29T12:00:00Z'};
+  assert.equal(normalizeFocusPresence({p:[peer]},me)[0].flag,'FR');
+  for(const flag of ['',undefined,'<tag>']){
+    const latest={...peer,flag,onlineAt:'2026-11-29T12:01:00Z'};
+    assert.equal(normalizeFocusPresence({p:[latest,peer]},me)[0].flag,undefined);
+  }
+});
 test('room presence preserves the current local activity during subscription sync',()=>{
   const result=normalizeFocusPresence({owner:[{...me,seated:false,activity:'computer',status:'setting-up'}]},me);
   assert.equal(result.length,1); assert.equal(result[0].activity,'book'); assert.equal(result[0].seated,true); assert.equal(result[0].isMe,true);

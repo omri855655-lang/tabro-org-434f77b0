@@ -5,7 +5,7 @@ import { focusRoomCopy } from '../src/lib/focusRoomCopy.ts';
 import { planningToolsCopy } from '../src/lib/planningToolsCopy.ts';
 import * as roomHelpers from '../src/lib/focusRoom.ts';
 import { zoneflowExperienceCopy } from '../src/lib/zoneflowExperienceCopy.ts';
-import { focusRoomViewCopy } from '../src/lib/focusRoomViewCopy.ts';
+import { focusRoomViewCopy, seatViewCopy } from '../src/lib/focusRoomViewCopy.ts';
 import * as journey from '../src/lib/focusRoomJourney.ts';
 import * as flightTime from '../src/lib/focusFlightTime.ts';
 import * as avatarDesign from '../src/lib/focusAvatar.ts';
@@ -34,7 +34,7 @@ vm.runInNewContext(compiled, { exports, require: name => {
   if (name === '@/lib/focusRoomCopy') return { focusRoomCopy };
   if (name === '@/lib/focusRoom') return roomHelpers;
   if (name === '@/lib/zoneflowExperienceCopy') return { zoneflowExperienceCopy };
-  if (name === '@/lib/focusRoomViewCopy') return { focusRoomViewCopy };
+  if (name === '@/lib/focusRoomViewCopy') return { focusRoomViewCopy, seatViewCopy };
   if (name === '@/lib/focusRoomJourney') return journey;
   if (name === '@/lib/focusFlightTime') return flightTime;
   if (name === '@/lib/focusAvatar') return avatarDesign;
@@ -44,6 +44,7 @@ vm.runInNewContext(compiled, { exports, require: name => {
   if (name === '@/lib/safeLocalStorage') return { safeLocalStorage: { getString: key => roomStorage[key] ?? null, setString(key, value) { roomStorage[key] = value; } } };
   if (name === './FocusRoomImmersive') return { default: () => null };
   if (name === './FocusRoomWorld') return loadComponent('FocusRoomWorld');
+  if (name === './FocusAvatarFigure') return loadComponent('FocusAvatarFigure');
   if (name === './FocusRoomLife') return { FocusRoomLife:()=>null };
   if (name === '@/hooks/useLanguage') return { useLanguage: () => ({ lang: 'he', dir: 'rtl' }) };
   if (name === '@/components/ui/button') return { Button: ({ children, ...props }) => React.createElement('button', props, children) };
@@ -89,6 +90,18 @@ test('automatic seating chooses a real available desk and never invents a sevent
   const people = FOCUS_SEATS.map(seat => ({ ...seat, seated: true }));
   assert.equal(nearestAvailableFocusSeat({ x: 50, y: 74 }, people), undefined);
   assert.deepEqual(nearestAvailableFocusSeat({ x: 50, y: 74 }, people.slice(0, 5)), FOCUS_SEATS[5]);
+});
+
+test('quick seating is offered only while standing and a free seat is known', () => {
+  const render = (seated, peers) => renderToStaticMarkup(React.createElement(exports.FocusRoomInterior, {
+    name: 'Test', scene: 'library', topic: '', timer: '25:00', active: false, activity: 'book',
+    participants: [{ ...FOCUS_SEATS[0], userId: 'self', displayName: 'Self', isMe: true, seated, status: 'setting-up' },
+      ...peers.map((seat, i) => ({ ...seat, userId: 'test-' + i, displayName: 'Test', seated: true, status: 'focusing' }))],
+  }));
+  assert.ok(render(false, []).includes(seatViewCopy.he.quick));
+  assert.ok(!render(true, []).includes(seatViewCopy.he.quick));
+  const full = render(false, FOCUS_SEATS);
+  assert.ok(full.includes(seatViewCopy.he.full) && !full.includes(seatViewCopy.he.quick));
 });
 
 test('avatars escape participant names and the room has no photographic background dependency', () => {

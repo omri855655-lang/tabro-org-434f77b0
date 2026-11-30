@@ -67,6 +67,10 @@ export function buildFlightLandscape(parent: THREE.Object3D) {
   for (let col = 0; col < 7; col++) box(0x555e5a, [150 + col * 80, -2.05, -900], [6, .05, 2300]);
   for (let row = 0; row < FLIGHT_LANDSCAPE_ROWS; row++) {
     const z = 180 - row * 90;
+    // Drainage hedges and light tractor rows keep parcels readable as the wing rises.
+    box(0x596d52,[-81,-1.68,z+42],[107,.8,1.35]);
+    for (let stripe=0;stripe<6;stripe++)
+      box(row%2?0x9a986e:0x94876a,[-45+(stripe-2.5)*4.5,-2.005,z],[.65,.025,76]);
     box(0x555e5a, [420, -2.05, z], [570, .05, 8]);
     for (let col = 0; col < 7; col++) {
       const x = 180 + col * 80, seed = row * 11 + col;
@@ -94,7 +98,7 @@ export function buildFlightLandscape(parent: THREE.Object3D) {
 
 export function flightLandscapePose(lift: number, travel: number) {
   const climb = THREE.MathUtils.clamp(Number.isFinite(lift) ? lift : 0, 0, 1);
-  return { altitude: climb * 85, forward: Math.min(900, Math.max(0, Number.isFinite(travel) ? travel : 0) * 3), lookDown: 2 + climb * 12 };
+  return { altitude: climb * 85, forward: Math.min(900, Math.max(0, Number.isFinite(travel) ? travel : 0) * 3), lookDown: 2 + climb * 4 };
 }
 
 export function isWingWindow(z: number) { return Math.abs(z) < 1; }

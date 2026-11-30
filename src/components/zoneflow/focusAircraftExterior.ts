@@ -4,7 +4,7 @@ export function buildAircraftExterior(parent:THREE.Group,business:boolean) {
   const root=new THREE.Group();root.name='aircraft-wing-and-engine';parent.add(root);
   const resources:{dispose:()=>void}[]=[];
   const own=<T extends {dispose:()=>void}>(value:T)=>{resources.push(value);return value;};
-  const aluminium=own(new THREE.MeshStandardMaterial({color:0xd8dfe1,metalness:.65,roughness:.32,side:THREE.DoubleSide}));
+  const aluminium=own(new THREE.MeshStandardMaterial({color:0xd8dfe1,metalness:.36,roughness:.38,side:THREE.DoubleSide}));
   const dark=own(new THREE.MeshStandardMaterial({color:0x26343e,metalness:.55,roughness:.48}));
   const accent=own(new THREE.MeshStandardMaterial({color:business?0x67524c:0x304b63,metalness:.25,roughness:.4}));
   const shape=new THREE.Shape();shape.moveTo(5,7);shape.lineTo(-5.5,-4.7);shape.lineTo(-5,-6);shape.lineTo(-3.4,-5.8);shape.lineTo(5,3.7);shape.closePath();
@@ -15,7 +15,25 @@ export function buildAircraftExterior(parent:THREE.Group,business:boolean) {
   const panel=(material:THREE.Material,at:number[],size:number[],rotation=0)=>{
     const mesh=new THREE.Mesh(cube,material);mesh.position.fromArray(at);mesh.scale.fromArray(size);mesh.rotation.y=rotation;root.add(mesh);return mesh;
   };
-  panel(accent,[-5.1,.65,-5.2],[.15,1.5,.9],-.3);
+  // Loft three chord sections: broad at the tip joint, narrow and swept aft at the cap.
+  const tip=own(new THREE.BufferGeometry());
+  tip.setAttribute('position',new THREE.Float32BufferAttribute([
+    -5.48,-.02,-4.72, -4.98,-.02,-5.96, -4.86,-.02,-5.93, -5.36,-.02,-4.69,
+    -5.78,.55,-4.95, -5.43,.55,-5.92, -5.35,.55,-5.89, -5.70,.55,-4.92,
+    -6.12,1.53,-5.35, -5.98,1.53,-5.81, -5.94,1.53,-5.8, -6.08,1.53,-5.34,
+  ],3));
+  const faces:number[]=[];
+  for(let row=0;row<2;row++)for(let i=0;i<4;i++){
+    const a=row*4+i,b=row*4+(i+1)%4;faces.push(a,b,a+4,b,b+4,a+4);
+  }
+  tip.setIndex([...faces,8,9,10,8,10,11]);tip.computeVertexNormals();
+  accent.side=THREE.DoubleSide;
+  const winglet=new THREE.Mesh(tip,accent);winglet.name='swept-winglet';root.add(winglet);
+  const hingeGeometry=own(new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(4.72,.045,4.11),new THREE.Vector3(1.42,.045,.42),
+    new THREE.Vector3(-1.06,.045,-2.37),new THREE.Vector3(-3.47,.045,-5.06),
+  ]));
+  root.add(new THREE.Line(hingeGeometry,own(new THREE.LineBasicMaterial({color:0x75858c}))));
   for(let index=0;index<3;index++){
     const x=3.3-index*2.1,z=4.3-index*2.45;
     panel(dark,[x,.025,z],[.025,.018,1.3],-.73);

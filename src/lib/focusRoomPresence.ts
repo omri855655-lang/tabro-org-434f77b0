@@ -1,5 +1,5 @@
 import { clampRoomPosition } from './focusRoom.ts';
-import { normalizeAvatarStyle } from './focusAvatar.ts';
+import { normalizeAvatarStyle, normalizeAvatarFlag } from './focusAvatar.ts';
 import type { FocusRoomParticipant } from '../components/zoneflow/FocusRoomInterior';
 
 // Presence is client-supplied display data, never an authorization decision.
@@ -17,6 +17,7 @@ export function normalizeFocusPresence(state: unknown, me: FocusRoomParticipant)
           ...clampRoomPosition({ x: value.x, y: value.y }),
           status: ['focusing', 'break', 'away'].includes(value.status) ? value.status : 'setting-up',
           avatarStyle: normalizeAvatarStyle(value.avatarStyle),
+          ...(normalizeAvatarFlag(value.flag) ? {flag:normalizeAvatarFlag(value.flag)} : {}),
           activity: value.activity === 'book' || value.activity === 'notebook' ? value.activity : 'computer',
           seated: value.seated === true, durationMinutes: Math.min(240, Math.max(1, Number(value.durationMinutes) || 25)),
           isMe: false,

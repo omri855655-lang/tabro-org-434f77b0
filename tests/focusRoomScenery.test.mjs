@@ -7,12 +7,13 @@ import ts from 'typescript';
 import * as THREE from 'three';
 import * as atmosphere from '../src/lib/focusAtmosphere.ts';
 import * as scenerySettings from '../src/lib/focusScenerySettings.ts';
+import * as parkAvenue from '../src/components/zoneflow/focusParkAvenue.ts';
 import * as airportAircraft from '../src/components/zoneflow/focusAirportAircraft.ts';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 
 const require = createRequire(import.meta.url), exports = {};
 const source=fs.readFileSync(new URL('../src/components/zoneflow/focusRoomScenery.ts',import.meta.url),'utf8');
-vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,require:name=>name==='@/lib/focusAtmosphere'?atmosphere:name==='@/lib/focusScenerySettings'?scenerySettings:name==='./focusAirportAircraft'?airportAircraft:require(name)});
+vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,require:name=>name==='@/lib/focusAtmosphere'?atmosphere:name==='@/lib/focusScenerySettings'?scenerySettings:name==='./focusParkAvenue'?parkAvenue:name==='./focusAirportAircraft'?airportAircraft:require(name)});
 
 test('city views have distinct heights and moving traffic, and terminal keeps aircraft instead of city traffic', () => {
   for (const preset of scenerySettings.SCENERY_PRESETS.slice(1)) {
@@ -61,6 +62,22 @@ test('scenery preferences validate stored data and all six languages describe pe
   assert.equal(scenerySettings.sceneryTravel(1,4)-scenerySettings.sceneryTravel(0,4),4);
 });
 
+test('moving between seats shifts the exterior viewpoint without restarting quiet scenery', () => {
+  let camera, scene, renders = 0;
+  const renderer = { capabilities: { maxTextureSize: 2048 }, getRenderTarget: () => null, setRenderTarget() {}, render(s,c) { scene=s; camera=c; renders++; } };
+  const exterior = exports.createRoomScenery(renderer, [], 'airport', 'cinematic');
+  const viewer = new THREE.Vector3(-5,2,4);
+  exterior.update(.1,'day','clear',false,viewer);
+  const first = camera.position.clone(), taxi = scene.getObjectByName('taxiing-aircraft').position.clone();
+  viewer.x += 7;
+  exterior.update(.1,'day','clear',false,viewer);
+  assert.ok(camera.position.x > first.x);
+  assert.ok(taxi.equals(scene.getObjectByName('taxiing-aircraft').position));
+  exterior.update(.1,'day','clear',false,viewer);
+  assert.equal(renders,2);
+  exterior.dispose();
+});
+
 test('terminal lights respond to atmosphere without animating painted markings or paused aircraft', () => {
   let scene;
   const renderer = { capabilities: { maxTextureSize: 2048 }, getRenderTarget: () => null, setRenderTarget() {}, render(value) { scene = value; } };
@@ -83,7 +100,7 @@ test('terminal lights respond to atmosphere without animating painted markings o
 
 test('outdoor views share a bounded target, freeze motion, react to lighting, and restore windows',async t=>{
   t.mock.method(RGBELoader.prototype,'loadAsync',async()=>{throw new Error('Offline fixture');});
-  for (const kind of ['library','heritage-library','city-cafe','airport','office']) {
+  for (const kind of ['library','heritage-library','city-cafe','airport','office','park-suite']) {
     let target=null,calls=0,lastScene;
     const renderer={capabilities:{maxTextureSize:2048},getRenderTarget:()=>target,setRenderTarget:value=>{target=value;},render:scene=>{calls++;lastScene=scene;}};
     const geometry=new THREE.PlaneGeometry(2,4),material=new THREE.MeshBasicMaterial();
@@ -103,6 +120,12 @@ test('outdoor views share a bounded target, freeze motion, react to lighting, an
     scenery.update(.1,'sunset','clear',false);assert.ok(!stars.visible);
     assert.notDeepEqual([...lastScene.background.image.data.slice(-4,-1)],nightPixel,'sunset repaints the sky');
     scenery.update(.1,'night','rain',false);assert.equal(calls,4);assert.ok(lastScene.children.find(object=>object.isPoints).visible);assert.ok(!stars.visible);
+    if(kind==='park-suite'){
+      assert.equal(lastScene.getObjectByName('central-park-panorama').children.length,5);
+      assert.ok(lastScene.getObjectByName('park-canopy').count>700);
+      assert.ok(lastScene.getObjectByName('park-waters').count===2);
+      assert.ok(lastScene.getObjectByName('manhattan-setbacks').count>300);
+    }
     assert.ok(lastScene.children.filter(object=>object.isMesh).length<30);
     for(let i=0;i<5;i++)scenery.update(.1,'night','rain',true);assert.ok(calls>2);
     scenery.dispose();scenery.dispose();assert.ok(windows.every(window=>window.geometry===geometry&&window.material===material));

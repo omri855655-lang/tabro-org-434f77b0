@@ -1,4 +1,5 @@
-export type RoomAtmosphere = 'library' | 'grand' | 'intimate' | 'modern-library' | 'heritage-library' | 'monastery-library' | 'plane' | 'business-plane' | 'airport' | 'cafe' | 'city-cafe' | 'office';
+export type RoomAtmosphere = 'library' | 'grand' | 'intimate' | 'modern-library' | 'heritage-library' | 'monastery-library' | 'plane' | 'business-plane' | 'airport' | 'cafe' | 'city-cafe' | 'office' | 'park-suite';
+export const parkSuiteTitle={he:'משרד מנהלים · ניו יורק, קומה 90',en:'New York executive suite · Floor 90',ar:'مكتب تنفيذي في نيويورك · الطابق 90',es:'Despacho ejecutivo de Nueva York · Planta 90',zh:'纽约行政办公室 · 90层',ru:'Нью-Йорк · представительский офис на 90-м этаже'} as const;
 export const historicLibraryCopy={he:['ספרייה אירופית היסטורית','ספריית מנזר מאבן'],en:['Historic European library','Stone monastery library'],es:['Biblioteca europea histórica','Biblioteca monástica de piedra'],zh:['欧洲历史图书馆','石砌修道院图书馆'],ar:['مكتبة أوروبية تاريخية','مكتبة دير حجرية'],ru:['Историческая европейская библиотека','Каменная монастырская библиотека']} as const;
 export type RoomGraphics = 'natural' | 'illustrated' | 'cinematic';
 export const isFlightAtmosphere = (kind: RoomAtmosphere) => kind === 'plane' || kind === 'business-plane';

@@ -26,6 +26,52 @@ export function buildRoomCraft(scene: THREE.Scene, kind: RoomAtmosphere, b: Buil
       for (const dy of [.13, .46]) b.box(root, brass, [bx, y + dy, z + .18], [.11, .014, .008]);
     }
   };
+  const reading = !plane && !cafe && kind !== 'airport' && kind !== 'office' && kind !== 'park-suite';
+  if (reading) {
+    // End-facing stacks frame the windows: side shelves alone disappear at grazing angles.
+    const tall = height >= 9, compact = kind === 'intimate';
+    for (const x of compact ? [0] : [-3.2,3.2]) {
+      const z=front+.42, rows=tall?7:compact?4:5, h=rows*.57+.18;
+      b.box(root,wood,[x,h/2,z],[1.68,h,.17]);
+      for(const dx of [-.8,.8]) b.box(root,wood,[x+dx,h/2,z+.17],[.075,h,.4]);
+      for(let row=0;row<rows;row++){
+        const y=.12+row*.57;
+        b.box(root,wood,[x,y,z+.18],[1.63,.065,.44]);
+        for(let i=0;i<7;i++){
+          const bx=x-.67+i*.208, bh=.35+((i*3+row)%5)*.036;
+          const color=[0x385c58,0x8e5744,0xc2a576,0x4d5b73][(i+row*3+(x>0?2:0))%4];
+          b.box(root,color,[bx,y+.032+bh/2,z+.21],[.18,bh,.32]);
+          b.box(root,brass,[bx,y+bh*.72,z+.375],[.12,.025,.012]);
+        }
+      }
+      b.box(root,wood,[x,h,z+.13],[1.8,.11,.52]);
+    }
+  }
+  if (reading && kind !== 'monastery-library') {
+    const top = kind==='modern-library'?3:kind==='intimate'?3.5:height>=9?8.5:5;
+    const timber = kind==='modern-library'?0xb5a58b:wood;
+    // Real shelf bays have deep end cheeks, a projecting plinth and a crown.
+    for(const side of [-1,1]){
+      for(const [y,depth,thickness] of [[.12,1.08,.22],[top+.06,.95,.13],[top+.17,.82,.09]]){
+        b.box(root,timber,[side*(width-.48),y,1.35],[depth,thickness,14.65]);
+      }
+      for(let z=-7.8;z<7.5;z+=3.7){
+        b.box(root,timber,[side*(width-.48),top*.5,z],[.87,top,.15]);
+        b.box(root,brass,[side*(width-.94),top*.83,z],[.025,.15,.1]);
+      }
+    }
+  }
+  if (!plane && kind!=='heritage-library' && kind!=='monastery-library') {
+    // Recessed ceiling bays meet the walls, rather than floating above the windows.
+    const timber=warm?wood:0x929a97;
+    for(const side of [-1,1])
+      b.box(root,timber,[side*(width-.32),height-.21,(front+back)/2],[.56,.27,back-front]);
+    for(let z=front+2;z<back;z+=4.6){
+      b.box(root,timber,[0,height-.15,z],[width*2-.6,.16,.11]);
+      for(const side of [-1,1])
+        b.box(root,timber,[side*width*.55,height-.12,Math.min(z+2.25,back-1)],[.09,.13,Math.min(4.5,back-z)]);
+    }
+  }
   if (plane) {
     const business = kind === 'business-plane';
     // Cabin-scale seams, air vents, reading-light lenses and carpet edging.
@@ -59,6 +105,14 @@ export function buildRoomCraft(scene: THREE.Scene, kind: RoomAtmosphere, b: Buil
       for (let z = -7; z < 9; z += 3.2) { b.box(root, 0x9cabb0, [side * 11.7, 3.7, z], [.12, 7.4, .18]); round([side * 8.9, .6, z], [.06, 1.2, .06]); }
     }
     for (const z of [-5, 1, 7]) litBox([0, height - .3, z], [18, .035, .16]);
+  } else if (kind === 'park-suite') {
+    for(const side of [-1,1]){
+      b.box(root,0x493d36,[side*(width-.18),height*.42,0],[.24,height*.84,back-front]);
+      for(let z=front+1;z<back;z+=2.5)b.box(root,0xa68b61,[side*(width-.34),height*.42,z],[.06,height*.84,.045]);
+      litBox([side*(width-.45),height-.38,0],[.12,.04,back-front-.8]);
+      b.box(root,0x795a43,[side*(width-1),.78,1],[1.3,1.55,7.8]);
+      b.box(root,0xd8ccaf,[side*(width-1),1.59,1],[1.42,.08,8]);
+    }
   } else if (kind === 'office' || kind === 'modern-library') {
     for (let x = -8; x <= 8; x += .6) b.box(root, 0x9caa95, [x, height - .25, 0], [.08, .32, 15]);
     for (const side of [-1, 1]) {

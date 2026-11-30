@@ -14,12 +14,14 @@ import { applyBlockingPolicy, getBlockingAuthorization, stopBlockingPolicy } fro
 import { safeLocalStorage } from "@/lib/safeLocalStorage";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import { parkSuiteTitle } from "@/lib/focusRoomJourney";
 import { FocusRoomInterior, type FocusActivity, type FocusRoomParticipant } from "./FocusRoomInterior";
 import { clampRoomPosition } from "@/lib/focusRoom";
 import { focusRoomCopy } from "@/lib/focusRoomCopy";
 import { togetherCopy } from "@/lib/togetherCopy";
 import { focusRoomViewCopy } from '@/lib/focusRoomViewCopy';
 import { normalizeFocusPresence } from '@/lib/focusRoomPresence';
+import { normalizeAvatarFlag } from '@/lib/focusAvatar';
 import { TogetherProfile } from './TogetherProfile';
 
 type TogetherTab = "rooms" | "competitions" | "progress";
@@ -77,6 +79,7 @@ const INITIAL_ROOMS: Room[] = [
   { id: "body-double", name: "Silent Body Double", topic: "Camera-optional accountability", users: 0, country: "Global", scene: "office", access: "public" },
 ];
 
+const opensParkSuite = (room:Room) => room.scene==='office' && room.access==='public' && room.name==='Tabro Cowork';
 const SCENE_ICONS = { library: Library, plane: Plane, cafe: Coffee, office: Users };
 
 const getStoredRooms = (): Room[] => {
@@ -136,6 +139,15 @@ export function ZoneFlowTogetherStudio({ isLight }: { isLight: boolean }) {
   const [roomParticipants, setRoomParticipants] = useState<FocusRoomParticipant[]>([]);
   const [myPosition, setMyPosition] = useState(() => safeLocalStorage.getJSON("zoneflow-together-avatar-position", { x: 50, y: 62 }));
   const [avatarStyle, setAvatarStyle] = useState(() => safeLocalStorage.getJSON("zoneflow-together-avatar-style", 0));
+  const flagKey = 'zoneflow-avatar-flag:' + (user?.id || 'local');
+  const loadFlag = () => ({ key:flagKey, value:normalizeAvatarFlag(safeLocalStorage.getString(flagKey)) });
+  const [flagPref,setFlagPref] = useState(loadFlag);
+  if (flagPref.key !== flagKey) setFlagPref(loadFlag());
+  const flag = flagPref.key === flagKey ? flagPref.value : '';
+  const changeFlag = (code:string) => {
+    const value=normalizeAvatarFlag(code);
+    setFlagPref({key:flagKey,value}); safeLocalStorage.setString(flagKey,value);
+  };
   const [activity, setActivity] = useState<FocusActivity>("computer");
   const [seated, setSeated] = useState(false);
   const sessionStartedAt = useRef<string | null>(null);
@@ -150,9 +162,9 @@ export function ZoneFlowTogetherStudio({ isLight }: { isLight: boolean }) {
     presencePayload.current = {
       userId: user?.id || 'local-user', displayName: username.trim() || 'Tabro learner',
       ...clampRoomPosition(myPosition), status: focusActive ? 'focusing' : 'setting-up',
-      avatarStyle, activity, seated, durationMinutes: sessionDuration, onlineAt: new Date().toISOString(),
+      avatarStyle, flag, activity, seated, durationMinutes: sessionDuration, onlineAt: new Date().toISOString(),
     };
-  }, [user?.id, username, myPosition, focusActive, avatarStyle, activity, seated, sessionDuration]);
+  }, [user?.id, username, myPosition, focusActive, avatarStyle, flag, activity, seated, sessionDuration]);
 
   const selectedRoom = rooms.find((room) => room.id === selectedRoomId) ?? (activeRoomSnapshot?.id === selectedRoomId ? activeRoomSnapshot : null);
 
@@ -207,7 +219,7 @@ export function ZoneFlowTogetherStudio({ isLight }: { isLight: boolean }) {
       x: myPosition.x,
       y: myPosition.y,
       status: focusActive ? "focusing" : "setting-up",
-      avatarStyle,
+      avatarStyle, flag,
       activity, seated, durationMinutes: sessionDuration,
       isMe: true,
     };
@@ -256,7 +268,7 @@ export function ZoneFlowTogetherStudio({ isLight }: { isLight: boolean }) {
     };
     // Position and focus status are updated through the lightweight effect below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [avatarStyle, selectedRoom?.id, user?.id, username, connectionAttempt]);
+  }, [selectedRoom?.id, user?.id, connectionAttempt]);
 
   useEffect(() => {
     if (!selectedRoom) return;
@@ -266,7 +278,7 @@ export function ZoneFlowTogetherStudio({ isLight }: { isLight: boolean }) {
       x: myPosition.x,
       y: myPosition.y,
       status: focusActive ? "focusing" : "setting-up",
-      avatarStyle,
+      avatarStyle, flag,
       isMe: true,
       onlineAt: new Date().toISOString(),
       activity,
@@ -278,7 +290,7 @@ export function ZoneFlowTogetherStudio({ isLight }: { isLight: boolean }) {
       return [...withoutMe, participant];
     });
     if (roomChannelRef.current) void roomChannelRef.current.track(participant);
-  }, [activity, seated, sessionDuration, avatarStyle, focusActive, myPosition, selectedRoom, user?.id, username]);
+  }, [activity, seated, sessionDuration, avatarStyle, flag, focusActive, myPosition, selectedRoom, user?.id, username]);
 
   useEffect(() => {
     if (!selectedRoom || !isUuid(selectedRoom.id) || !user) return;
@@ -616,7 +628,7 @@ export function ZoneFlowTogetherStudio({ isLight }: { isLight: boolean }) {
   };
 
   return <div className="space-y-4" dir={dir}>
-    <TogetherProfile title={copy.title} subtitle={copy.subtitle} labels={copy} username={username} avatarStyle={avatarStyle} points={points} unlockMinutes={unlockMinutes}
+    <TogetherProfile flag={flag} onFlagChange={changeFlag} title={copy.title} subtitle={copy.subtitle} labels={copy} username={username} avatarStyle={avatarStyle} points={points} unlockMinutes={unlockMinutes}
       onUsernameChange={value => { setUsername(value); safeLocalStorage.setString('zoneflow-together-username', value); }}
       onAvatarChange={value => { setAvatarStyle(value); safeLocalStorage.setJSON('zoneflow-together-avatar-style', value); }} />
 
@@ -629,7 +641,7 @@ export function ZoneFlowTogetherStudio({ isLight }: { isLight: boolean }) {
           <p className="text-xs leading-5 text-muted-foreground">{viewCopy.joinHint}</p>
           {selectedRoom?.access === 'friends' && selectedRoom.inviteCode && <p className="mt-2 font-mono" dir="ltr">{selectedRoom.inviteCode}</p>}
         </aside>
-        {selectedRoom ? <FocusRoomInterior key={`${selectedRoom.id}:${selectedRoom.scene}`} scene={selectedRoom.scene} name={selectedRoom.name} topic={sessionGoal || selectedRoom.topic} participants={roomParticipants} timer={formatTimer(remainingSeconds)} active={focusActive} onToggle={focusActive ? pauseTimer : () => void startTimer()} onReset={resetTimer} onLeave={leaveRoom} onMove={moveAvatar} activity={activity} onActivityChange={setActivity} onSelectSeat={(position) => { moveAvatar(position); setSeated(true); }} onDurationChange={minutes => { if (focusActive || remainingSeconds !== sessionDuration * 60) return; setSessionDuration(minutes); setRemainingSeconds(minutes * 60); }} /> : pendingRoom ? (
+        {selectedRoom ? <FocusRoomInterior key={`${selectedRoom.id}:${selectedRoom.scene}`} scene={selectedRoom.scene} initialAtmosphere={opensParkSuite(selectedRoom)?'park-suite':undefined} name={opensParkSuite(selectedRoom)?parkSuiteTitle[lang]:selectedRoom.name} topic={sessionGoal || selectedRoom.topic} participants={roomParticipants} timer={formatTimer(remainingSeconds)} active={focusActive} onToggle={focusActive ? pauseTimer : () => void startTimer()} onReset={resetTimer} onLeave={leaveRoom} onMove={moveAvatar} activity={activity} onActivityChange={setActivity} onSelectSeat={(position) => { moveAvatar(position); setSeated(true); }} onDurationChange={minutes => { if (focusActive || remainingSeconds !== sessionDuration * 60) return; setSessionDuration(minutes); setRemainingSeconds(minutes * 60); }} /> : pendingRoom ? (
           <Card className={cn("overflow-hidden border", panel)}>
             <CardContent className="grid gap-6 bg-gradient-to-br from-cyan-500/10 via-transparent to-amber-500/10 p-6 md:grid-cols-[0.8fr_1.2fr]">
               <div className="rounded-[2rem] bg-gradient-to-br from-[#172554] to-[#0f766e] p-6 text-white">
@@ -640,6 +652,9 @@ export function ZoneFlowTogetherStudio({ isLight }: { isLight: boolean }) {
                 <div className="mt-2 text-xs text-white/60">הכניסה שקטה. המיקרופון כבוי כברירת מחדל.</div>
               </div>
               <div className="space-y-4">
+                <fieldset><legend className="mb-2 text-sm font-semibold">{{he:'מה האווטאר יעשה בזמן הפוקוס?',en:'What will your avatar do while focusing?',ar:'ماذا ستفعل شخصيتك أثناء التركيز؟',ru:'Чем займётся ваш аватар?',es:'¿Qué hará tu avatar durante la sesión?',zh:'专注时你的角色会做什么？'}[lang]}</legend>
+                  <div className="grid grid-cols-3 gap-2">{(['book','notebook','computer'] as const).map(value=><Button key={value} type="button" aria-pressed={activity===value} variant={activity===value?'default':'outline'} onClick={()=>setActivity(value)}>{focusRoomCopy[lang][value]}</Button>)}</div>
+                </fieldset>
                 <div><div className="mb-2 text-sm font-semibold">כמה זמן תרצה להתרכז?</div><div className="grid grid-cols-4 gap-2">{[25, 50, 75, 90].map((minutes) => <Button key={minutes} type="button" variant={sessionDuration === minutes ? "default" : "outline"} onClick={() => { setSessionDuration(minutes); setRemainingSeconds(minutes * 60); }}>{minutes}</Button>)}</div></div>
                 <div><label className="mb-2 block text-sm font-semibold" htmlFor="zoneflow-session-goal">מה המטרה שלך בסשן?</label><Input id="zoneflow-session-goal" value={sessionGoal} onChange={(event) => setSessionGoal(event.target.value)} placeholder="למשל: לסיים פרק, ללמוד למבחן או לעבוד על מצגת" /></div>
                 <div className="flex items-center gap-2"><Input aria-label="משך מותאם בדקות" type="number" min="5" max="180" value={sessionDuration} onChange={(event) => { const minutes = Math.min(180, Math.max(5, Number(event.target.value) || 25)); setSessionDuration(minutes); setRemainingSeconds(minutes * 60); }} /><span className={cn("whitespace-nowrap text-xs", muted)}>דקות</span></div>
@@ -661,7 +676,7 @@ export function ZoneFlowTogetherStudio({ isLight }: { isLight: boolean }) {
                 return <div key={room.id} className={cn("rounded-3xl border p-4", selectedRoomId === room.id && "border-cyan-500 bg-cyan-500/5", panel)}>
                   <div className="flex items-start gap-3">
                     <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-cyan-500/15"><SceneIcon className="h-6 w-6 text-cyan-600" /></div>
-                    <div className="min-w-0 flex-1"><div className="font-semibold">{room.name}</div><div className={cn("text-sm", muted)}>{room.topic}</div><div className={cn("mt-1 flex flex-wrap items-center gap-2 text-xs", muted)}><span>{room.access === "friends" ? roomCopy.friendsRoom : roomCopy.publicRoom}</span><span>·</span><span className="inline-flex items-center gap-1"><Users className="h-3 w-3" />{room.users} {copy.people}</span></div></div>
+                    <div className="min-w-0 flex-1"><div className="font-semibold">{opensParkSuite(room)?parkSuiteTitle[lang]:room.name}</div><div className={cn("text-sm", muted)}>{room.topic}</div><div className={cn("mt-1 flex flex-wrap items-center gap-2 text-xs", muted)}><span>{room.access === "friends" ? roomCopy.friendsRoom : roomCopy.publicRoom}</span><span>·</span><span className="inline-flex items-center gap-1"><Users className="h-3 w-3" />{room.users} {copy.people}</span></div></div>
                   </div>
                   <Button className="mt-4 w-full" onClick={() => requestJoinRoom(room)} variant={selectedRoomId === room.id ? "outline" : "default"}>{selectedRoomId === room.id ? copy.joined : copy.join}</Button>
                 </div>;
